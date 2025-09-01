@@ -1,0 +1,129 @@
+{% extends 'base.html' %}
+{% block title %}Chat · CyberChat{% endblock %}
+{% block content %}
+<div class="grid md:grid-cols-[280px_1fr] gap-4">
+  <!-- Sidebar -->
+  <aside class="glass card p-4">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="font-semibold">Conversations</h2>
+      <button id="newConvoBtn" class="btn text-sm border border-cyan-400/30 bg-cyan-500/20 hover:bg-cyan-500/30 {% if not can_create %}opacity-50 cursor-not-allowed{% endif %}" {% if not can_create %}disabled{% endif %}>New</button>
+    </div>
+    <p class="text-xs opacity-70 mb-2">Limit: {{ MAX_CONVOS }} active</p>
+    <ul id="convoList" class="space-y-2">
+      {% for c in conversations %}
+      <li data-id="{{ c.id }}" class="glass p-2 rounded hover:bg-white/5 cursor-pointer flex items-center justify-between">
+        <span class="truncate">{{ c.title }}</span>
+        <div class="flex items-center gap-1">
+          <button class="rename btn text-xs px-2 border border-emerald-400/30 bg-emerald-500/20 hover:bg-emerald-500/30">Rename</button>
+          <button class="delete btn text-xs px-2 border border-red-400/30 bg-red-500/20 hover:bg-red-500/30">Delete</button>
+        </div>
+      </li>
+      {% empty %}
+      <li class="opacity-70 text-sm">No conversations yet.</li>
+      {% endfor %}
+    </ul>
+  </aside>
+
+  <!-- Chat area -->
+  <section class="glass card p-4 flex flex-col h-[70vh]">
+    <div id="chatArea" class="flex-1 overflow-y-auto space-y-3 p-2 border border-white/10 rounded">
+      <div class="opacity-70 text-sm">Select a conversation or create a new one.</div>
+    </div>
+    <form id="chatForm" class="mt-3 flex gap-2">
+      <input id="chatInput" class="flex-1 input" placeholder="Type your message..." autocomplete="off">
+      <button class="btn border border-cyan-400/30 bg-cyan-500/20 hover:bg-cyan-500/30">Send</button>
+    </form>
+  </section>
+</div>
+
+<script>
+const csrftoken = '{{ csrf_token }}';
+let activeConvoId = null;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+function selectConvo(id) {
+  activeConvoId = id;
+  fetch(`/chat/${id}/messages/`, {credentials:'same-origin'})
+    .then(r=>r.json()).then(data=>{
+      const area = document.getElementById('chatArea');
+      area.innerHTML = '';
+      if (data.messages.length === 0) {
+        area.append(el('div','opacity-70 text-sm','Say hello to start the chat.'));
+      } else {
+        data.messages.forEach(m=>{
+          const msg = el('div', m.role==='user' ? 'p-2 rounded bg-white/5' : 'p-2 rounded border border-cyan-400/20');
+          msg.textContent = m.content;
+          area.append(msg);
+        });
+      }
+    });
+}
+
+function bindSidebar() {
+  document.querySelectorAll('#convoList li').forEach(li=>{
+    li.addEventListener('click', (e)=>{
+      if (e.target.closest('button')) return;
+      selectConvo(li.dataset.id);
+    });
+    li.querySelector('.delete').addEventListener('click', (e)=>{
+      e.stopPropagation();
+      const id = li.dataset.id;
+      fetch(`/chat/${id}/delete/`, {method:'POST', headers:{'X-CSRFToken':csrftoken}})
+        .then(r=>r.json()).then(_=>location.reload());
+    });
+    li.querySelector('.rename').addEventListener('click', (e)=>{
+      e.stopPropagation();
+      const id = li.dataset.id;
+      const title = prompt('New title?');
+      if (!title) return;
+      const formData = new FormData();
+      formData.append('title', title);
+      fetch(`/chat/${id}/rename/`, {method:'POST', headers:{'X-CSRFToken':csrftoken}, body: formData})
+        .then(r=>r.json()).then(_=>location.reload());
+    });
+  });
+}
+
+document.getElementById('newConvoBtn')?.addEventListener('click', ()=>{
+  fetch('/chat/create/', {method:'POST', headers:{'X-CSRFToken':csrftoken}})
+    .then(async r=>{
+      if (!r.ok) {
+        const data = await r.json();
+        alert(data.error || 'Cannot create conversation.');
+        return;
+      }
+      return r.json();
+    }).then(data=>{
+      if (!data) return;
+      location.reload();
+    });
+});
+
+document.getElementById('chatForm').addEventListener('submit', (e)=>{
+  e.preventDefault();
+  if (!activeConvoId) return alert('Select or create a conversation first.');
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value='';
+  const area = document.getElementById('chatArea');
+  const u = el('div','p-2 rounded bg-white/5'); u.textContent = text; area.append(u);
+  const loading = el('div','p-2 rounded border border-cyan-400/20 opacity-70'); loading.textContent = 'Thinking...'; area.append(loading);
+  const fd = new FormData(); fd.append('message', text);
+  fetch(`/chat/${activeConvoId}/send/`, {method:'POST', headers:{'X-CSRFToken':csrftoken}, body: fd})
+    .then(r=>r.json()).then(data=>{
+      loading.remove();
+      const a = el('div','p-2 rounded border border-cyan-400/20'); a.textContent = data.reply || '(no reply)'; area.append(a);
+      area.scrollTop = area.scrollHeight;
+    });
+});
+
+bindSidebar();
+</script>
+{% endblock %}

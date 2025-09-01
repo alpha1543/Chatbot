@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}Sign Up · CyberChat{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto glass card p-8">
+  <h1 class="text-3xl font-semibold neon mb-6">Create your account</h1>
+  <form method="post" class="space-y-4">
+    {% csrf_token %}
+    <div>
+      <label class="block mb-1 text-sm">Email</label>
+      <input type="email" name="email" required class="w-full input" placeholder="you@example.com">
+    </div>
+    <div>
+      <label class="block mb-1 text-sm">Password</label>
+      <input type="password" name="password" required class="w-full input" placeholder="At least 8 characters">
+    </div>
+    <button class="btn w-full bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/30">Create account</button>
+  </form>
+  {% if form.errors %}
+  <p class="text-red-400 mt-4">{{ form.errors }}</p>
+  {% endif %}
+  <p class="mt-4 opacity-80">Already have an account? <a class="underline" href="{% url 'login' %}">Sign in</a></p>
+</div>
+{% endblock %}
